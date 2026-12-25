@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.png" alt="Blood Boil" width="280"></p>
+
 # Blood Boil
 
 **Status:** PROPOSED — named and mapped
