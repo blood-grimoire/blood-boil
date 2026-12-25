@@ -1,0 +1,236 @@
+namespace blood_boil
+
+// Blood Boil — the batch purge, written in Blood, of the blood-grimoire house.
+// Everything in the pot erupts at once: a Stdio-only batch transform that
+// takes a whole set of lines and boils it under one declaration — purge the
+// blanks, trim the fat, squeeze the froth, dedupe, sort — in the order named.
+// One declaration, the whole set transformed, and a count of what the boil
+// threw off.
+//
+// Protocol: first line "boil: <op,op,...>", remaining lines are the set.
+// Ops, applied in the order named:
+//   trim      strip leading/trailing spaces and tabs from every line
+//   squeeze   collapse runs of spaces/tabs inside a line to one space
+//   lower     lowercase every line        upper   uppercase every line
+//   purge     drop empty lines            dedupe  drop later duplicate lines
+//   sort      order lines byte-wise
+// Output: the transformed set, then "BOILED in=<n> out=<m> purged=<k>".
+// An unknown op refuses the whole boil: "BOIL unknown op=<name>", exit 2.
+
+priv fn comma_count(s: str) -> u64 {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        if s.byte(i) == 44 { n = n + 1 }
+        i = i + 1
+    }
+    n
+}
+
+priv fn field_at(s: str, idx: u64) -> str {
+    let start: u64 = 0
+    let seen: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        if s.byte(i) == 44 {
+            if seen == idx { return s[start..i].clone() }
+            seen = seen + 1
+            start = i + 1
+        }
+        i = i + 1
+    }
+    s[start..s.len()].clone()
+}
+
+priv fn is_blank_byte(b: u8) -> bool {
+    b == 32 || b == 9
+}
+
+pub fn trim_line(s: str) -> str {
+    let a: u64 = 0
+    let b = s.len()
+    while a < b && is_blank_byte(s.byte(a)) { a = a + 1 }
+    while b > a && is_blank_byte(s.byte(b - 1)) { b = b - 1 }
+    s[a..b].clone()
+}
+
+pub fn squeeze_line(s: str) -> str {
+    let t = trim_line(s)
+    let out = ""
+    let in_run = false
+    let i: u64 = 0
+    while i < t.len() {
+        if is_blank_byte(t.byte(i)) {
+            if !in_run {
+                out.push(" ")
+                in_run = true
+            }
+        } else {
+            out.push(t[i..i + 1])
+            in_run = false
+        }
+        i = i + 1
+    }
+    out
+}
+
+pub fn lower_line(s: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b >= 65 && b <= 90 { out.push_byte(b + 32) } else { out.push(s[i..i + 1]) }
+        i = i + 1
+    }
+    out
+}
+
+pub fn upper_line(s: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b >= 97 && b <= 122 { out.push_byte(b - 32) } else { out.push(s[i..i + 1]) }
+        i = i + 1
+    }
+    out
+}
+
+priv fn cmp_str(a: str, b: str) -> i64 {
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    let i: u64 = 0
+    while i < n {
+        if a.byte(i) != b.byte(i) {
+            return a.byte(i).to_i64() - b.byte(i).to_i64()
+        }
+        i = i + 1
+    }
+    a.len().to_i64() - b.len().to_i64()
+}
+
+pub fn apply_op(lines: Vec<str>, op: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    if op == "trim" {
+        while i < lines.len() { out.push(trim_line(lines[i])); i = i + 1 }
+        out
+    } else if op == "squeeze" {
+        while i < lines.len() { out.push(squeeze_line(lines[i])); i = i + 1 }
+        out
+    } else if op == "lower" {
+        while i < lines.len() { out.push(lower_line(lines[i])); i = i + 1 }
+        out
+    } else if op == "upper" {
+        while i < lines.len() { out.push(upper_line(lines[i])); i = i + 1 }
+        out
+    } else if op == "purge" {
+        while i < lines.len() {
+            if lines[i].len() > 0 { out.push(lines[i].clone()) }
+            i = i + 1
+        }
+        out
+    } else if op == "dedupe" {
+        while i < lines.len() {
+            let seen = false
+            let j: u64 = 0
+            while j < out.len() {
+                if out[j] == lines[i] { seen = true }
+                j = j + 1
+            }
+            if !seen { out.push(lines[i].clone()) }
+            i = i + 1
+        }
+        out
+    } else if op == "sort" {
+        while i < lines.len() { out.push(lines[i].clone()); i = i + 1 }
+        // insertion sort, byte-wise
+        let a: u64 = 1
+        while a < out.len() {
+            let key = out[a].clone()
+            let b = a
+            while b > 0 && cmp_str(out[b - 1], key) > 0 {
+                out[b] = out[b - 1].clone()
+                b = b - 1
+            }
+            out[b] = key
+            a = a + 1
+        }
+        out
+    } else {
+        lines
+    }
+}
+
+pub fn known_op(op: str) -> bool {
+    op == "trim" || op == "squeeze" || op == "lower" || op == "upper" || op == "purge" || op == "dedupe" || op == "sort"
+}
+
+pub fn boil(input: str) -> str {
+    let lines = input.lines()
+    if lines.len() == 0 { return "BOILED in=0 out=0 purged=0" }
+    let head_owned = lines[0].clone()
+    let head = head_owned.trim()
+    if !head.starts_with("boil:") { return "BOIL bad header" }
+    let ops_src = head[5..head.len()].clone()
+    let op_count = comma_count(ops_src) + 1
+    let set: Vec<str> = []
+    let i: u64 = 1
+    while i < lines.len() {
+        set.push(lines[i].clone())
+        i = i + 1
+    }
+    let in_count = set.len()
+    let k: u64 = 0
+    while k < op_count {
+        let op = field_at(ops_src, k).trim()
+        if !known_op(op) { return "BOIL unknown op=${op}" }
+        set = apply_op(set, op)
+        k = k + 1
+    }
+    let out = ""
+    let j: u64 = 0
+    while j < set.len() {
+        out.push(set[j])
+        out.push("\n")
+        j = j + 1
+    }
+    out.push("BOILED in=${in_count} out=${set.len()} purged=${in_count - set.len()}")
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str() ?? ""
+        let out = boil(input)
+        std.sys.Stdio.write_out(out)?
+        std.sys.Stdio.write_out("\n")?
+        if out.starts_with("BOIL unknown") || out.starts_with("BOIL bad") { 2 } else { 0 }
+    }
+}
+
+test "the pot purges and trims" {
+    let out = boil("boil: trim,purge\n  hello  \n\n  world\n")
+    assert out.contains("hello\nworld\n")
+    assert out.contains("BOILED in=3 out=2 purged=1")
+}
+
+test "dedupe keeps the first, sort orders the rest" {
+    let out = boil("boil: dedupe,sort\nbeta\nalpha\nbeta\ngamma\n")
+    assert out.contains("alpha\nbeta\ngamma\n")
+    assert out.contains("BOILED in=4 out=3 purged=1")
+}
+
+test "squeeze and case transform" {
+    let out = boil("boil: squeeze,lower\nA  B\t C\n")
+    assert out.contains("a b c\n")
+    let up = boil("boil: upper\nabc def\n")
+    assert up.contains("ABC DEF\n")
+}
+
+test "order matters and unknown ops refuse the boil" {
+    let a = boil("boil: trim,dedupe\n x \nx\n")
+    assert a.contains("BOILED in=2 out=1 purged=1")
+    let b = boil("boil: dedupe,trim\n x \nx\n")
+    assert b.contains("BOILED in=2 out=2 purged=0")
+    assert boil("boil: explode\nx\n") == "BOIL unknown op=explode"
+}

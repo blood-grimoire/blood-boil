@@ -2,12 +2,29 @@
 
 # Blood Boil
 
-**Status:** PROPOSED — named and mapped
-**Capabilities:** to be declared when designed
+**Status:** ✅ CAST — built and verified 2026-12-25
+**Capabilities:** `std.sys.Stdio` only — the whole set goes in, the boiled set comes out, nothing else is touched.
 
-AoE purge/transform: make everything in a set erupt at once — batch re-check, batch re-mark, bulk transform under one declaration.
+Everything in the pot erupts at once: a batch purge/transform under one declaration. First line names the boil, the rest of stdin is the set, ops apply **in the order named** — and order matters, as the receipts prove.
 
-This repo is a chapter laid in the book — the spell is named, mapped, and waiting here for its casting. The full book lives in [blood-grimoire/grimoire](https://github.com/blood-grimoire/grimoire/blob/main/GRIMOIRE.md).
+Ops: `trim` · `squeeze` (collapse inner whitespace) · `lower` · `upper` · `purge` (drop empty lines) · `dedupe` (drop later duplicates) · `sort` (byte-wise)
+
+```
+boil: trim,purge
+  hello  
+<blank>
+  world
+->  hello
+    world
+    BOILED in=3 out=2 purged=1
+```
+
+An unknown op refuses the whole boil by name, exit 2 — a pot with an unnamed ingredient does not get served.
+
+## Receipts (2026-12-25)
+
+- `blood check` ok · `blood lint` 0 findings · `blood test` **4/4** — including the order proof: `trim,dedupe` collapses `␣x␣` and `x` to one line; `dedupe,trim` keeps both
+- Cross-check: **60 randomized boils** (random op chains, messy line sets) match an independent Python implementation exactly
 
 ## The law
 
