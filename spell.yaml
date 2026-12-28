@@ -1,0 +1,27 @@
+name: blood-boil
+version: 0.1.0
+status: cast
+purpose: A batch purge/transform under one declaration — the whole set goes in, ops apply in the order named, the boiled set comes out.
+capabilities:
+  - std.sys.Stdio
+prohibited:
+  - network
+  - filesystem
+  - environment
+  - signing
+  - transaction_submission
+deterministic: true
+inputs:
+  stdin: "the first line is 'boil: <op,op,...>'; the rest of stdin is the line set"
+outputs:
+  stdout: the boiled lines, then the account BOILED in=<n> out=<m> purged=<p>
+  exit_code: 0 on a served boil, 2 when an op is unknown
+limits:
+  input_bytes: 1048576
+  execution_ms: 1000
+verification:
+  unit_tests: { required: true, result: "pass, 4 of 4 — including the order proof (trim,dedupe collapses what dedupe,trim keeps)" }
+  negative_tests: { required: true, result: "pass, an unknown op refuses the whole boil by name with exit 2" }
+  property_tests: { required: true, result: "pass, 60 randomized boils matched the reference exactly at the cast" }
+  independent_implementation: { required: true, result: "pass, an independent Python implementation matched on the 60 randomized boils at the cast" }
+  independent_review: { required: true, result: pending }
